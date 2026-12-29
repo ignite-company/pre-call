@@ -64,6 +64,14 @@ h1 span{color:var(--red);display:block}
 .proof-lightbox img{display:block;max-width:100%;max-height:78dvh;width:auto;height:auto;object-fit:contain}
 @media(max-width:480px){.proof-page{padding-top:17px}.proof-nav{padding-bottom:21px}.proof-header{margin-bottom:24px}.testimonials{gap:29px}.proof-gallery-grid{gap:16px}}
 
+
+.welcome-unmute{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2;display:flex;align-items:center;justify-content:center;gap:8px;width:max-content;max-width:calc(100% - 16px);min-height:54px;padding:10px 13px;border:0;border-radius:9px;background:#be1025;color:#fff;font:inherit;text-align:center;cursor:pointer;box-shadow:0 3px 16px #0007;text-decoration:none}
+.welcome-unmute:hover{background:#a60c1f}
+.welcome-unmute:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.welcome-unmute svg{flex:none}
+.welcome-unmute strong,.welcome-unmute small{display:block;font-size:12px;line-height:1.25;font-weight:850}
+.welcome-unmute small{font-size:11px;margin-top:3px}
+
 </style>
 </head>
 <body>
@@ -73,7 +81,12 @@ h1 span{color:var(--red);display:block}
     <h1>You're Booked.<span>Let's make it count.</span></h1>
     <p class="subtitle">Before we meet, here's what you need to know to save time.</p>
     <div class="video-frame" aria-label="Welcome video">
-      <video id="welcome-video" controls playsinline preload="metadata" aria-label="Ignite Co. pre-call welcome video" src="https://files.leadconnectorhq.com/file/6b33c3b12af8f74da2b9c8be/pre-call-vsl-1.mp4#t=0.001">Your browser does not support video playback. <a href="https://files.leadconnectorhq.com/file/6b33c3b12af8f74da2b9c8be/pre-call-vsl-1.mp4">Watch the welcome video.</a></video>
+      <video id="welcome-video" autoplay muted playsinline loop preload="auto" aria-label="Ignite Co. pre-call welcome video" src="https://files.leadconnectorhq.com/file/6b33c3b12af8f74da2b9c8be/pre-call-vsl-1.mp4">Your browser does not support video playback. <a href="https://files.leadconnectorhq.com/file/6b33c3b12af8f74da2b9c8be/pre-call-vsl-1.mp4">Watch the welcome video.</a></video>
+      <button id="welcome-unmute" class="welcome-unmute" type="button" aria-label="Your video is playing. Press to unmute">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5zm4 4c2 2 2 4 0 6m3-9c3 3 3 9 0 12"/></svg>
+        <span><strong>YOUR VIDEO IS PLAYING</strong><small>PRESS TO UNMUTE</small></span>
+      </button>
+      <a class="welcome-unmute" id="welcome-video-fallback" href="https://files.leadconnectorhq.com/file/6b33c3b12af8f74da2b9c8be/pre-call-vsl-1.mp4" target="_blank" rel="noopener noreferrer" hidden>Open video</a>
     </div>
     <a class="cta" href="#client-proof">Start your journey <span aria-hidden="true">→</span></a>
   </div>
@@ -128,6 +141,56 @@ h1 span{color:var(--red);display:block}
 <script>
 (() => {
   const welcome = document.getElementById('welcome');
+
+  const welcomeVideo = document.getElementById('welcome-video');
+  const unmuteButton = document.getElementById('welcome-unmute');
+  const welcomeFallback = document.getElementById('welcome-video-fallback');
+  let startingSound = false, soundEnabled = false;
+  function manualPlay() {
+    if (soundEnabled || startingSound || welcome.hidden || welcomeVideo.error) return;
+    unmuteButton.querySelector('strong').textContent = 'PLAY VIDEO';
+    unmuteButton.querySelector('small').textContent = 'PRESS FOR SOUND';
+    unmuteButton.setAttribute('aria-label','Play video with sound');
+  }
+  function mediaFailed() {
+    unmuteButton.hidden = true;
+    welcomeFallback.hidden = false;
+  }
+  welcomeVideo.addEventListener('error', mediaFailed);
+  welcomeVideo.addEventListener('playing', () => {
+    if (soundEnabled || startingSound || !welcomeVideo.muted) return;
+    unmuteButton.querySelector('strong').textContent = 'YOUR VIDEO IS PLAYING';
+    unmuteButton.querySelector('small').textContent = 'PRESS TO UNMUTE';
+    unmuteButton.setAttribute('aria-label','Your video is playing. Press to unmute');
+  });
+  function startMuted() {
+    if (soundEnabled || startingSound || welcomeVideo.error) return;
+    welcomeVideo.muted = true;
+    welcomeVideo.loop = true;
+    welcomeVideo.play().catch(manualPlay);
+  }
+  unmuteButton.addEventListener('click', async () => {
+    if (startingSound || soundEnabled) return;
+    startingSound = true;
+    try {
+      welcomeVideo.currentTime = 0;
+      welcomeVideo.muted = false;
+      welcomeVideo.volume = 1;
+      welcomeVideo.loop = false;
+      await welcomeVideo.play();
+      if (welcome.hidden) welcomeVideo.pause();
+      soundEnabled = true;
+      welcomeVideo.controls = true;
+      unmuteButton.hidden = true;
+      if (!welcome.hidden) welcomeVideo.focus({preventScroll:true});
+    } catch {
+      welcomeVideo.muted = true;
+      welcomeVideo.loop = true;
+      if (welcomeVideo.error) mediaFailed();
+      else { startingSound = false; manualPlay(); }
+    } finally { startingSound = false; }
+  });
+
   const proof = document.getElementById('client-proof');
   const heading = document.getElementById('proof-heading');
   const videos = [...proof.querySelectorAll('video')];
@@ -152,11 +215,12 @@ h1 span{color:var(--red);display:block}
     welcome.hidden = showProof;
     proof.hidden = !showProof;
     if (showProof) {
-      document.getElementById('welcome-video')?.pause();
+      welcomeVideo.pause();
       if (!observer) videos.forEach(revealVideo);
       window.scrollTo(0,0);
       heading.focus({preventScroll:true});
     } else {
+      startMuted();
       videos.forEach(v => v.pause());
       if (lightbox.open) lightbox.close();
       window.scrollTo(0,0);
